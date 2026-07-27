@@ -1,6 +1,8 @@
 # Remix: Logic Cube Floating
 
-Created with [MH](https://mh-ai.cn)
+Created with [Omma](https://omma.build)
+
+🌐 **Live Demo:** [https://mh-ai.cn/rubik/](https://mh-ai.cn/rubik/)
 
 ## Setup
 
