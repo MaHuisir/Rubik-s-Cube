@@ -218,37 +218,45 @@ scene.environment = fallbackEnv;
 scene.background = fallbackEnv;
 
 const HDR_ENVIRONMENTS = [
-  { name: '日落云霞',  url: 'https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/kloppenheim_06_puresky_1k.hdr' },
-  { name: '晚云',      url: 'https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/kloofendal_48d_partly_cloudy_puresky_1k.hdr' },
-  { name: '荒野云',    url: 'https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/wasteland_clouds_puresky_1k.hdr' },
-  { name: '工业日落',  url: 'https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/industrial_sunset_puresky_1k.hdr' },
-  { name: '威尼斯日落',url: 'https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/venice_sunset_1k.hdr' },
-  { name: '火烧云',    url: 'https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/the_sky_is_on_fire_1k.hdr' },
-  { name: '海角山丘',  url: 'https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/cape_hill_1k.hdr' },
-  { name: '摄影棚',    url: 'https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/studio_small_09_1k.hdr' },
-  { name: '照相馆',    url: 'https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/photo_studio_01_1k.hdr' },
+  { name: '日落云霞',  file: 'kloppenheim_06_puresky_1k.hdr' },
+  { name: '晚云',      file: 'kloofendal_48d_partly_cloudy_puresky_1k.hdr' },
+  { name: '荒野云',    file: 'wasteland_clouds_puresky_1k.hdr' },
+  { name: '工业日落',  file: 'industrial_sunset_puresky_1k.hdr' },
+  { name: '威尼斯日落',file: 'venice_sunset_1k.hdr' },
+  { name: '火烧云',    file: 'the_sky_is_on_fire_1k.hdr' },
+  { name: '海角山丘',  file: 'cape_hill_1k.hdr' },
+  { name: '摄影棚',    file: 'studio_small_09_1k.hdr' },
+  { name: '照相馆',    file: 'photo_studio_01_1k.hdr' },
 ];
 
+const HDR_BASE = import.meta.env.BASE_URL + 'hdr/';
 const hdrCache = {};
+const hdrLoading = {};
 let currentHdrIndex = 0;
 
 function loadHDR(index) {
   currentHdrIndex = index;
   const entry = HDR_ENVIRONMENTS[index];
-  if (hdrCache[entry.url]) {
-    scene.environment = hdrCache[entry.url];
-    scene.background = hdrCache[entry.url];
+  const url = HDR_BASE + entry.file;
+  if (hdrCache[entry.file]) {
+    scene.environment = hdrCache[entry.file];
+    scene.background = hdrCache[entry.file];
     return;
   }
-  rgbeLoader.load(entry.url, (hdr) => {
+  if (hdrLoading[entry.file]) return;
+  hdrLoading[entry.file] = true;
+  rgbeLoader.load(url, (hdr) => {
     const envMap = pmremGenerator.fromEquirectangular(hdr).texture;
     hdr.dispose();
-    hdrCache[entry.url] = envMap;
+    hdrCache[entry.file] = envMap;
+    hdrLoading[entry.file] = false;
     if (currentHdrIndex === index) {
       scene.environment = envMap;
       scene.background = envMap;
     }
-  }, undefined, () => {});
+  }, undefined, () => {
+    hdrLoading[entry.file] = false;
+  });
 }
 
 loadHDR(0);
