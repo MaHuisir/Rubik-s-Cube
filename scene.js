@@ -1609,6 +1609,7 @@ async function processQueue() {
   processQueueRunning = false;
   updateMoveCount();
   checkSolved();
+  if (isResetting) isResetting = false;
 }
 
 function queueMove(move, reverse = false, speed = 1.0) {
@@ -1617,7 +1618,9 @@ function queueMove(move, reverse = false, speed = 1.0) {
 }
 
 // ─── Scramble ───
-let moveHistory = [];
+let moveHistory = [];        // 用户操作记录（用于撤销）
+let solveHistory = [];       // 全部操作记录（打乱+用户，用于重置逐步还原）
+let isResetting = false;     // 正在执行重置还原动画
 let moveCount = 0;
 let timerStart = null;
 let timerInterval = null;
@@ -1630,6 +1633,7 @@ function scramble(n = 20) {
   if (isAnimating) return;               // 动画中禁止打乱
   isScrambling = true;
   moveHistory = [];
+  solveHistory = [];
   moveCount = 0;
   isSolved = false;
   updateMoveCount();
@@ -1652,6 +1656,7 @@ function scramble(n = 20) {
 
   moves.forEach(({ move, reverse }) => {
     animQueue.push({ move, reverse, speed: 4.0 });
+    solveHistory.push({ move, reverse });
   });
 
   processQueue().then(() => {
@@ -1661,7 +1666,7 @@ function scramble(n = 20) {
 
 // ─── Solve check ───
 function checkSolved() {
-  if (isScrambling) return;
+  if (isScrambling || isResetting) return;
   for (const face of Object.keys(FACE_COLORS)) {
     const { axis, val } = faceMapping[face];
     const prop = 'g' + axis;
@@ -1876,6 +1881,7 @@ function finishLiveDrag() {
         const actualReverse = (Math.sign(targetAngle) * liveDragMove.dir) < 0;
         moveCount++;
         moveHistory.push({ move: liveDragMove.moveName, reverse: actualReverse });
+        solveHistory.push({ move: liveDragMove.moveName, reverse: actualReverse });
         updateMoveCount();
         checkSolved();
       }
@@ -2063,6 +2069,7 @@ window.addEventListener('keydown', (e) => {
     }
     moveCount++;
     moveHistory.push({ move: key, reverse });
+    solveHistory.push({ move: key, reverse });
     queueMove(key, reverse);
   }
 });
@@ -2149,18 +2156,44 @@ document.getElementById('btnScramble').addEventListener('click', () => {
 });
 
 document.getElementById('btnUndo').addEventListener('click', () => {
-  if (liveDragActive || isAnimating || moveHistory.length === 0 || isScrambling) return;
+  if (liveDragActive || isAnimating || moveHistory.length === 0 || isScrambling || isResetting) return;
   const last = moveHistory.pop();
+  solveHistory.pop();
   moveCount = Math.max(0, moveCount - 1);
   updateMoveCount();
   queueMove(last.move, !last.reverse);
 });
 
 document.getElementById('btnReset').addEventListener('click', () => {
-  if (liveDragActive || isScrambling) return;
-  animQueue = [];
-  isAnimating = false;
+  if (liveDragActive || isScrambling || isResetting) return;
+
+  // 剔除尚未执行的待处理动作（它们尚未应用到魔方，不应参与逆序还原）
+  const pendingCount = animQueue.length;
+  solveHistory.length = Math.max(0, solveHistory.length - pendingCount);
+  animQueue.length = 0;
+
+  // 无已执行历史：仅清空状态
+  if (solveHistory.length === 0) {
+    moveHistory = [];
+    solveHistory = [];
+    moveCount = 0;
+    isSolved = true;
+    clearInterval(timerInterval);
+    timerStart = null;
+    updateMoveCount();
+    updateTimer();
+    return;
+  }
+
+  // 按逆序、每步取反，构建还原序列
+  const reverseMoves = solveHistory.slice().reverse().map(h => ({
+    move: h.move,
+    reverse: !h.reverse,
+  }));
+
+  // 立即重置计数与计时，动画逐步还原魔方
   moveHistory = [];
+  solveHistory = [];
   moveCount = 0;
   isSolved = true;
   clearInterval(timerInterval);
@@ -2168,24 +2201,11 @@ document.getElementById('btnReset').addEventListener('click', () => {
   updateMoveCount();
   updateTimer();
 
-  // Reset all cubies to their original positions
-  cubies.forEach(c => {
-    // Move back to cubieGroup if in animGroup
-    if (c.parent !== cubieGroup) cubieGroup.add(c);
-    const name = c.name; // cubie_X_Y_Z
-    const parts = name.split('_');
-    const ox = parseInt(parts[1]) - 1;
-    const oy = parseInt(parts[2]) - 1;
-    const oz = parseInt(parts[3]) - 1;
-    c.position.set(ox * STEP, oy * STEP, oz * STEP);
-    c.quaternion.identity();
-    c.userData.gx = ox;
-    c.userData.gy = oy;
-    c.userData.gz = oz;
-
-    // Reassign shared frame materials (no need to recreate)
-    c.material = createCubieMaterials();
+  isResetting = true;
+  reverseMoves.forEach(({ move, reverse }) => {
+    animQueue.push({ move, reverse, speed: 2.5 });
   });
+  processQueue();
 });
 
 // Prevent orbit when clicking HUD
